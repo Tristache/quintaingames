@@ -95,6 +95,11 @@
     a.bouton:focus-visible { box-shadow: 0 0 0 3px rgba(123,30,59,0.45); }
     a.secondaire { background: rgba(123,30,59,0.08); color: var(--vin2); border: 1.5px solid rgba(123,30,59,0.35); box-shadow: none; }
     a.secondaire:hover, a.secondaire:focus-visible { background: rgba(123,30,59,0.14); box-shadow: none; }
+    #demo { display: none; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 12%; border-radius: 14px; margin: 0 0 12px; background: #141b26; }
+    #regle { display: none; margin: 0 0 14px; line-height: 1.45; }
+    .invite #demo, .invite #regle { display: block; }
+    body.invite { flex-direction: column; justify-content: safe center; height: auto; }
+    .invite footer { position: static; margin: 0 16px 18px; }
     .note { font-size: 0.88em; line-height: 1.45; color: #5b4a40; margin: 16px 0 0; }
     #beta { font-size: 0.8em; color: #7a6a5f; margin-top: 12px; }
     footer a:hover { text-decoration: underline; }
@@ -105,6 +110,8 @@
   <div class="carte">
     <p class="marque">Ramio</p>
     <h1 id="titre">Invitation à une partie de Ramio</h1>
+    <video id="demo" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <p id="regle"></p>
     <p id="code-intro">Ton code d'accès :</p>
     <div class="code" id="code">------</div>
     <a class="bouton" id="web" href="#" style="display:none">Jouer tout de suite dans le navigateur</a>
@@ -138,6 +145,23 @@
     var ami = clean(params.get("ami"), 36);
     var de = (params.get("de") || "").slice(0, 20);
     var src = clean(params.get("src"), 40);
+
+    // INVITATION GARDÉE PENDANT L'ESSAI (2026-12-25) : l'ami invité peut
+    // jouer un défi dans le navigateur avant d'installer ; le bouton
+    // « Installer l'app » de la fin du défi revient ici avec ?defi= et
+    // src=<canal>-web, sans le parrain ni le code du salon. On les reprend
+    // de l'invitation mémorisée sur cet appareil (deux jours au plus).
+    var CLE_INVITATION = "ramio-invitation", apresEssai = false;
+    if (defi && !ami && !code && /-web$/.test(src)) {
+      try {
+        var gardee = JSON.parse(localStorage.getItem(CLE_INVITATION) || "null");
+        if (gardee && gardee.src + "-web" === src && Date.now() - gardee.t < 172800000) {
+          ami = clean(gardee.ami, 36); code = clean(gardee.code, 8); type = clean(gardee.type, 8);
+          de = String(gardee.de || "").slice(0, 20); src = clean(gardee.src, 40);
+          defi = ""; temps = ""; apresEssai = true;
+        }
+      } catch (e) {}
+    }
 
     // ÉVÉNEMENT DES STORES (2026-10-01) : lien de l'événement Apple et du
     // contenu promotionnel Play (?evenement=halloween ou noel), ouvert dans l'app
@@ -422,6 +446,21 @@
         "legal": "Juridische informatie"
       }
     };
+    // Page de l'ami invité : la règle en une phrase, puis le bouton d'essai.
+    var R = {
+      "fr": ["Un rami où la table est à tout le monde : on démonte et on recompose les combinaisons déjà posées pour placer ses cartes.", "Essayer d'abord un défi, sans rien installer"],
+      "en": ["Rummy where the whole table is fair game: take melds apart and rebuild them to play your own cards.", "Try a puzzle first, nothing to install"],
+      "es": ["Un rummy en el que la mesa es de todos: se deshacen y se rehacen las combinaciones ya bajadas para colocar tus cartas.", "Probar antes un desafío, sin instalar nada"],
+      "de": ["Rommé, bei dem der Tisch allen gehört: ausgelegte Kombinationen auseinandernehmen und neu zusammenlegen, um die eigenen Karten loszuwerden.", "Erst ein Rätsel ausprobieren, ohne Installation"],
+      "it": ["Un ramino in cui il tavolo è di tutti: si smontano e si ricompongono le combinazioni già calate per giocare le proprie carte.", "Prova prima una sfida, senza installare nulla"],
+      "pt": ["Um jogo em que a mesa é de todos: desmonte e remonte as combinações já baixadas para encaixar as suas cartas.", "Experimentar um desafio antes, sem instalar nada"],
+      "pl": ["Remik, w którym stół należy do wszystkich: rozbierasz i układasz na nowo wyłożone układy, żeby pozbyć się swoich kart.", "Najpierw wypróbuj łamigłówkę, bez instalowania"],
+      "tr": ["Masanın herkese ait olduğu bir remi: açılmış perleri bozup yeniden kurarak kendi kartlarını yerleştirirsin.", "Önce bir bulmaca dene, kurulum yok"],
+      "ro": ["Un remi în care masa este a tuturor: desfaci și refaci combinațiile deja etalate ca să-ți așezi cărțile.", "Încearcă întâi o provocare, fără instalare"],
+      "hu": ["Römi, ahol az asztal mindenkié: a már lerakott kombinációkat szétszedheted és újrarendezheted, hogy letehesd a lapjaidat.", "Előbb egy feladvány, telepítés nélkül"],
+      "ar": ["رمي تكون فيه الطاولة للجميع: تفكّك المجموعات الموضوعة وتعيد تركيبها لتضع أوراقك.", "جرّب لغزاً أولاً، دون تثبيت أي شيء"],
+      "nl": ["Rummy waarbij de tafel van iedereen is: haal gelegde combinaties uit elkaar en bouw ze opnieuw op om je kaarten kwijt te raken.", "Probeer eerst een puzzel, zonder installatie"]
+    };
     var lang = (params.get("lang") || navigator.language || "fr").toLowerCase().slice(0, 2);
     if (!L[lang]) lang = "en";
     document.documentElement.lang = lang;
@@ -597,6 +636,45 @@
         cas === "evenement" ? (evenementFini ? EV.fini : EV.note) : T.noteSalon;
     }
 
+    // AMI INVITÉ (2026-12-25) : la page montre le jeu et dit la règle en
+    // une phrase, met le store du téléphone en premier, puis propose un
+    // défi facile à essayer sans rien installer (tnmnjg : réussi par tous
+    // les joueurs de l'app qui l'ont ouvert).
+    var invite = !!(ami || code) && (cas === "ami" || cas === salon);
+    var DEFI_ESSAI = "tnmnjg";
+    if (invite) {
+      document.body.classList.add("invite");
+      if (de) el("titre").textContent = T.ami;
+      el("regle").textContent = R[lang][0];
+      var demo = el("demo"), film = "assets/ramio-reorganisation-" + (lang === "fr" ? "fr" : "en");
+      demo.poster = film + ".jpg";
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        demo.src = film + ".mp4";
+        demo.play().catch(function () {});
+      }
+      if (!apresEssai) {
+        try {
+          localStorage.setItem(CLE_INVITATION, JSON.stringify(
+            { ami: ami, code: code, type: type, de: de, src: src || "lien", t: Date.now() }));
+        } catch (e) {}
+        el("web").textContent = R[lang][1];
+        el("web").href = "/ramio/defi/?defi=" + DEFI_ESSAI + "&couleurs=4&lang=" + lang +
+          "&src=" + encodeURIComponent((src || "lien") + "-web");
+        el("web").className = "bouton secondaire";
+        el("web").style.display = "";
+      }
+      el("ios").after(el("ouvrir"), el("web"));
+      el("ouvrir").className = "bouton secondaire";
+      el("play").className = el("ios").className = "bouton";
+      if (/Android/.test(navigator.userAgent)) el("ios").style.display = "none";
+      if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
+        el("play").style.display = "none";
+        // « iPhone : » ne sert à rien sur un iPhone.
+        var store = T.ios.replace(/^iPhone\s*:\s*/, "");
+        el("ios").textContent = store.charAt(0).toUpperCase() + store.slice(1);
+      }
+    }
+
     // Événement : publié avec la version des stores, donc plus de bêta ;
     // l'iPhone va à l'App Store du pays de la langue, pas à TestFlight.
     if (cas === "evenement") {
@@ -650,11 +728,13 @@
       } catch (e) {}
     } else {
       el("ouvrir").href = "intent://" + location.host + location.pathname.replace(/\.html$/, "") + location.search +
-        "#Intent;scheme=https;package=com.ramio;end";
+        "#Intent;scheme=https;package=com.ramio;S.browser_fallback_url=" +
+        // Sans l'app, le Play Store s'ouvre AVEC l'invitation (2026-12-25).
+        encodeURIComponent(el("play").href) + ";end";
     }
 
     // Mesure (même RPC que le site : migration 74) : visite + clics stores.
-    var log = function (kind) {
+    var log = function (kind, suite) {
       try {
         fetch("https://zkrkaimrybxbdrznxhxx.supabase.co/rest/v1/rpc/log_site_visit", {
           method: "POST", keepalive: true,
@@ -663,12 +743,13 @@
             Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InprcmthaW1yeWJ4YmRyem54aHh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExMDkzMTYsImV4cCI6MjA5NjY4NTMxNn0.28Ns814SQSFXaKRR0-ZrHoX1G8Cpnhf6sNCZ6kgtAio",
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ p_kind: kind, p_src: src || "rejoindre-" + campagne, p_lang: lang, p_ref: "" })
+          body: JSON.stringify({ p_kind: kind, p_src: (src || "rejoindre-" + campagne) + (apresEssai ? "-essai" : "") + (suite || ""), p_lang: lang, p_ref: "" })
         }).catch(function () {});
       } catch (e) {}
     };
     el("play").addEventListener("click", function () { log("play"); });
     el("ios").addEventListener("click", function () { log("appstore"); });
+    el("ouvrir").addEventListener("click", function () { log("visit", "-ouvrir"); });
     log("visit");
   </script>
 </body>
